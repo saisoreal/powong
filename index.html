@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Powong</title>
   <style>
     html, body { margin: 0; height: 100%; background: #12141f; color: #f2ecd9; font-family: "Courier New", monospace; }
@@ -11,24 +11,54 @@
     #game { position: relative; width: min(100vw - 32px, (100vh - 88px) * 16 / 9); aspect-ratio: 16 / 9; }
     canvas { display: block; width: 100%; height: 100%; outline: 2px solid #2a2f45; }
     #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
-    #loading b { font-size: 40px; letter-spacing: 8px; color: #f0ac3c; text-shadow: 4px 4px 0 #ef5350; }
     #track { width: 240px; height: 12px; background: #1d2030; }
     #fill { width: 0; height: 100%; background: #f0ac3c; }
-    #bar { display: flex; align-items: center; gap: 20px; font-size: 14px; }
-    button { font: inherit; font-weight: bold; color: inherit; background: #1d2030; border: 0; border-left: 6px solid #f0ac3c; padding: 8px 16px; cursor: pointer; }
+    #bar { display: flex; align-items: center; gap: 20px; }
+    svg { display: block; }
+    @media (max-width: 800px) { #bar > span { display: none; } }
+    button { background: #1d2030; border: 0; border-left: 6px solid #f0ac3c; padding: 8px 16px; cursor: pointer; }
     button:hover { background: #2a2f45; }
+    [hidden] { display: none !important; }
+    .cover { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; background: #12141f; }
+    #turn { display: none; }
+    #phone { width: 56px; height: 100px; box-sizing: border-box; border: 6px solid #f0ac3c; transform: rotate(90deg); }
+
+    /* Telefon ve tablet: oyun çentik dışında bütün ekranı kaplar */
+    .touch, .touch body { overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .touch #game { position: fixed; width: auto; aspect-ratio: auto; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    .touch canvas { outline: 0; touch-action: none; }
+    .touch #bar { display: none; }
+    @media (orientation: portrait) { .touch #turn { display: flex; z-index: 3; } }
   </style>
 </head>
 <body>
   <div id="game">
     <canvas id="unity-canvas" tabindex="-1"></canvas>
-    <div id="loading"><b>POWONG</b><div id="track"><div id="fill"></div></div></div>
+    <div id="loading"><b data-pixel="8" data-color="#f0ac3c" data-shadow="#ef5350">POWONG</b><div id="track"><div id="fill"></div></div></div>
   </div>
   <div id="bar">
-    <span>CLICK THE GAME TO USE THE KEYBOARD</span>
-    <button id="fullscreen" type="button">FULLSCREEN</button>
+    <span data-pixel="2" data-color="#f2ecd9">CLICK THE GAME TO USE THE KEYBOARD</span>
+    <button id="fullscreen" type="button" aria-label="FULLSCREEN"><span data-pixel="2" data-color="#f2ecd9">FULLSCREEN</span></button>
   </div>
+  <div id="start" class="cover" hidden><b data-pixel="8" data-color="#f0ac3c" data-shadow="#ef5350">POWONG</b><span data-pixel="4" data-color="#f2ecd9">TAP TO PLAY</span></div>
+  <div id="turn" class="cover"><div id="phone"></div><span data-pixel="3" data-color="#f2ecd9">TURN YOUR PHONE</span></div>
   <script>
+    const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+    document.documentElement.classList.toggle("touch", touch);
+
+    // Sayfadaki yazılar oyunun 5x7 piksel yazı tipiyle çizilir
+    const glyphs = { A: [14,17,17,31,17,17,17], B: [30,17,17,30,17,17,30], C: [14,17,16,16,16,17,14], D: [30,17,17,17,17,17,30], E: [31,16,16,30,16,16,31], F: [31,16,16,30,16,16,16], G: [14,17,16,23,17,17,15], H: [17,17,17,31,17,17,17], I: [14,4,4,4,4,4,14], K: [17,18,20,24,20,18,17], L: [16,16,16,16,16,16,31], M: [17,27,21,21,17,17,17], N: [17,25,25,21,19,19,17], O: [14,17,17,17,17,17,14], P: [30,17,17,30,16,16,16], R: [30,17,17,30,20,18,17], S: [15,16,16,14,1,1,30], T: [31,4,4,4,4,4,4], U: [17,17,17,17,17,17,14], W: [17,17,17,21,21,21,10], Y: [17,17,10,4,4,4,4] };
+    for (const label of document.querySelectorAll("[data-pixel]")) {
+      const text = label.textContent, { pixel, color, shadow } = label.dataset;
+      let dots = "";
+      [...text].forEach((letter, i) => (glyphs[letter] || []).forEach((row, y) => {
+        for (let x = 0; x < 5; x++) if (row & (16 >> x)) dots += `M${i * 6 + x} ${y}h1v1h-1z`;
+      }));
+      const w = text.length * 6, h = 8;
+      label.innerHTML = `<svg role="img" aria-label="${text}" width="${w * pixel}" height="${h * pixel}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">`
+        + (shadow ? `<path transform="translate(.6 .6)" fill="${shadow}" d="${dots}"/>` : "") + `<path fill="${color}" d="${dots}"/></svg>`;
+    }
+
     const canvas = document.querySelector("#unity-canvas");
     const loading = document.querySelector("#loading");
     const fill = document.querySelector("#fill");
@@ -41,6 +71,20 @@
       productName: "Powong",
       productVersion: "1.0"
     };
+    // Çok sık pikselli telefonda oyun boşuna yorulmasın
+    if (touch) config.devicePixelRatio = Math.min(devicePixelRatio, 2);
+
+    // Dokunuş hem tam ekranı hem sesi açar. iPhone tam ekrana izin vermez, orada yalnızca başlatır
+    const start = document.querySelector("#start");
+    start.onclick = async () => {
+      start.hidden = true;
+      canvas.focus();
+      try {
+        await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+        await screen.orientation.lock("landscape");
+      } catch { }
+    };
+    addEventListener("contextmenu", event => { if (touch) event.preventDefault(); });
 
     const script = document.createElement("script");
     script.src = "Build/web.loader.js";
@@ -50,6 +94,13 @@
           loading.remove();
           canvas.focus();
           document.querySelector("#fullscreen").onclick = () => game.SetFullscreen(1);
+          start.hidden = !touch;
+          // Tam ekrandan çıkınca maç durur
+          document.addEventListener("fullscreenchange", () => {
+            if (document.fullscreenElement) return;
+            game.SendMessage("Stage", "Interrupt");
+            start.hidden = !touch;
+          });
         })
         .catch(message => alert(message));
     };
